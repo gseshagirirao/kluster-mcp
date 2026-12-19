@@ -1,0 +1,63 @@
+# EXAMPLE Kubernetes RBAC for the people using the MCP server.
+#
+# These are ordinary RoleBindings for OIDC users and groups. If your API
+# server is configured for the same identity provider with
+# --oidc-username-prefix=oidc: and --oidc-groups-prefix=oidc:, the same
+# bindings also govern those users' kubectl access: one source of truth.
+#
+# They pair with examples/policy.yaml:
+#   engineering, support -> read everywhere (built-in "view" ClusterRole)
+#   sre-oncall           -> read everywhere + edit in payments and checkout
+#   payments-oncall      -> edit in payments
+#
+# Adjust namespaces and groups to your organisation before applying.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: oidc-engineering-view
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: view }
+subjects:
+  - { apiGroup: rbac.authorization.k8s.io, kind: Group, name: "oidc:engineering" }
+  - { apiGroup: rbac.authorization.k8s.io, kind: Group, name: "oidc:support" }
+  - { apiGroup: rbac.authorization.k8s.io, kind: Group, name: "oidc:sre-oncall" }
+  - { apiGroup: rbac.authorization.k8s.io, kind: Group, name: "oidc:payments-oncall" }
+---
+# "view" doesn't cover cluster-scoped resources. list_nodes and
+# list_namespaces need this.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: oidc-cluster-reader
+rules:
+  - apiGroups: [""]
+    resources: ["nodes", "namespaces"]
+    verbs: ["get", "list"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: oidc-cluster-reader
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: oidc-cluster-reader }
+subjects:
+  - { apiGroup: rbac.authorization.k8s.io, kind: Group, name: "oidc:engineering" }
+  - { apiGroup: rbac.authorization.k8s.io, kind: Group, name: "oidc:sre-oncall" }
+  - { apiGroup: rbac.authorization.k8s.io, kind: Group, name: "oidc:payments-oncall" }
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: oidc-sre-oncall-edit
+  namespace: payments
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: edit }
+subjects:
+  - { apiGroup: rbac.authorization.k8s.io, kind: Group, name: "oidc:sre-oncall" }
+  - { apiGroup: rbac.authorization.k8s.io, kind: Group, name: "oidc:payments-oncall" }
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: oidc-sre-oncall-edit
+  namespace: checkout
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: edit }
+subjects:
+  - { apiGroup: rbac.authorization.k8s.io, kind: Group, name: "oidc:sre-oncall" }

@@ -1,0 +1,45 @@
+# kluster-mcp authorization policy.
+#
+# Reference: docs/authorization-policy.md
+# Validate:  kluster-mcp --validate-policy --policy examples/policy.yaml
+#
+# Default deny: a caller can use a tool only if a role bound to them (by user
+# name or by an identity-provider group) lists it. These rules sit in front of
+# Kubernetes RBAC; with --impersonate, Kubernetes still checks every call as
+# the real user.
+
+version: 1
+
+roles:
+  viewer:
+    description: Read-only troubleshooting in any namespace the user can read.
+    tools: ["list_*", "describe_pod", "get_pod_logs"]
+
+  responder:
+    description: Read plus safe remediation, kept out of system namespaces.
+    tools: ["list_*", "describe_pod", "get_pod_logs", "delete_pod", "restart_deployment"]
+    guardrails:
+      denyNamespaces: ["kube-*", "kluster-mcp"]   # glob patterns
+
+  payments-oncall:
+    description: Full remediation, but only in the payments namespaces.
+    tools: ["*"]
+    guardrails:
+      allowNamespaces: ["payments", "payments-*"]
+      maxReplicas: 20
+
+  break-glass:
+    description: Everything, with a sanity cap on scaling. Bind to individuals only.
+    tools: ["*"]
+    guardrails:
+      maxReplicas: 50
+
+bindings:
+  - role: viewer
+    groups: ["engineering", "support"]
+  - role: responder
+    groups: ["sre-oncall"]
+  - role: payments-oncall
+    groups: ["payments-oncall"]
+  - role: break-glass
+    users: ["platform-lead@example.com"]

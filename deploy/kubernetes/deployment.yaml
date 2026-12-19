@@ -1,0 +1,98 @@
+# kluster-mcp with OIDC authentication, an MCP authorization policy and
+# Kubernetes impersonation. Apply rbac-server.yaml first, and create the
+# policy ConfigMap:
+#
+#   kubectl -n kluster-mcp create configmap kluster-mcp-policy \
+#     --from-file=policy.yaml=examples/policy.yaml
+#
+# Replace every example.com value. See docs/deployment.md.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: kluster-mcp
+  namespace: kluster-mcp
+  labels: { app.kubernetes.io/name: kluster-mcp }
+spec:
+  replicas: 2
+  selector:
+    matchLabels: { app.kubernetes.io/name: kluster-mcp }
+  template:
+    metadata:
+      labels: { app.kubernetes.io/name: kluster-mcp }
+    spec:
+      serviceAccountName: kluster-mcp
+      automountServiceAccountToken: true
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: server
+          image: registry.example.com/kluster-mcp:v0.2.0
+          args:
+            - --transport=http
+            - --addr=:8080
+            - --stateless                       # any replica can serve any request
+            - --oidc-issuer-url=https://login.example.com
+            - --oidc-audience=kluster-mcp
+            - --oidc-username-claim=email
+            - --oidc-groups-claim=groups
+            - --public-url=https://k8s-mcp.example.com/mcp
+            - --policy=/etc/kluster-mcp/policy.yaml
+            - --policy-reload-interval=30s
+            - --impersonate
+            - --impersonate-user-prefix=oidc:
+            - --impersonate-group-prefix=oidc:
+          ports:
+            - { name: http, containerPort: 8080 }
+          readinessProbe: { httpGet: { path: /healthz, port: http }, periodSeconds: 10 }
+          livenessProbe:  { httpGet: { path: /healthz, port: http }, periodSeconds: 20 }
+          resources:
+            requests: { cpu: 50m, memory: 64Mi }
+            limits:   { memory: 256Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: ["ALL"] }
+          volumeMounts:
+            - { name: policy, mountPath: /etc/kluster-mcp, readOnly: true }
+      volumes:
+        - name: policy
+          configMap: { name: kluster-mcp-policy }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: kluster-mcp
+  namespace: kluster-mcp
+spec:
+  selector: { app.kubernetes.io/name: kluster-mcp }
+  ports:
+    - { name: http, port: 80, targetPort: http }
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: kluster-mcp
+  namespace: kluster-mcp
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels: { app.kubernetes.io/name: kluster-mcp }
+---
+# Only the ingress controller may reach the server. Adjust the namespace
+# selector to wherever your ingress controller runs.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: kluster-mcp
+  namespace: kluster-mcp
+spec:
+  podSelector:
+    matchLabels: { app.kubernetes.io/name: kluster-mcp }
+  policyTypes: ["Ingress"]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: ingress-nginx }
+      ports:
+        - { port: 8080 }

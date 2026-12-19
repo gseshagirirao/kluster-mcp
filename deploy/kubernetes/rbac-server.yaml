@@ -1,0 +1,54 @@
+# Identity and permissions of the kluster-mcp pod itself.
+#
+# With --impersonate the server's ServiceAccount needs NO access to pods,
+# deployments, etc. Every API call is made as the calling user, so the only
+# permission it needs is to impersonate users and a fixed list of groups.
+#
+# See docs/kubernetes-impersonation.md.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: kluster-mcp
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: kluster-mcp
+  namespace: kluster-mcp
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: kluster-mcp-impersonator
+rules:
+  # Impersonating users can't be restricted by pattern. The server always
+  # sends "oidc:<name>"; to pin it down further, list exact user names in
+  # resourceNames (e.g. generated from your IdP).
+  - apiGroups: [""]
+    resources: ["users"]
+    verbs: ["impersonate"]
+  # Groups ARE pinned: only these may be impersonated. Keep this list in sync
+  # with the groups your RBAC bindings use, and never add system:* groups.
+  - apiGroups: [""]
+    resources: ["groups"]
+    verbs: ["impersonate"]
+    resourceNames:
+      - "oidc:engineering"
+      - "oidc:support"
+      - "oidc:sre-oncall"
+      - "oidc:payments-oncall"
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: kluster-mcp-impersonator
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: kluster-mcp-impersonator
+subjects:
+  - kind: ServiceAccount
+    name: kluster-mcp
+    namespace: kluster-mcp
