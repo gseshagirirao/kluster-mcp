@@ -13,6 +13,7 @@ import (
 	"os"
 	"strings"
 	"time"
+	"unicode"
 )
 
 // Transport identifiers accepted by the --transport flag.
@@ -109,6 +110,11 @@ type HTTPConfig struct {
 	// it enables OAuth protected resource metadata (RFC 9728) so MCP clients
 	// can discover the authorization server.
 	PublicURL string
+	// OAuthScopes are advertised as scopes_supported in the protected
+	// resource metadata, so MCP clients know which scopes to request from the
+	// identity provider (e.g. api://<client-id>/mcp.access for Entra ID).
+	// They are not enforced on incoming tokens.
+	OAuthScopes []string
 }
 
 // Authenticated reports whether the HTTP endpoint requires authentication.
@@ -157,6 +163,10 @@ func parse(name string, args []string, output io.Writer, getenv func(string) str
 	fs.StringVar(&cfg.HTTP.OIDC.UsernameClaim, "oidc-username-claim", "email", "http transport: JWT claim used as the user name")
 	fs.StringVar(&cfg.HTTP.OIDC.GroupsClaim, "oidc-groups-claim", "groups", "http transport: JWT claim holding the user's groups")
 	fs.StringVar(&cfg.HTTP.PublicURL, "public-url", "", "http transport: external URL of the MCP endpoint, e.g. https://mcp.example.com/mcp; with OIDC, serves OAuth protected resource metadata")
+	fs.Func("oauth-scopes", "http transport: OAuth scopes MCP clients should request at login, comma- or space-separated (advertised in the protected resource metadata; requires --public-url)", func(s string) error {
+		cfg.HTTP.OAuthScopes = append(cfg.HTTP.OAuthScopes, strings.FieldsFunc(s, func(r rune) bool { return r == ',' || unicode.IsSpace(r) })...)
+		return nil
+	})
 
 	fs.StringVar(&cfg.Policy.File, "policy", "", "authorization policy file (YAML); requires an authenticated http transport")
 	fs.DurationVar(&cfg.Policy.ReloadInterval, "policy-reload-interval", 30*time.Second, "how often to check the policy file for changes (0 = never)")
@@ -251,6 +261,9 @@ func (h *HTTPConfig) validateOIDC() error {
 		if h.PublicURL != "" {
 			return errors.New("--public-url requires --oidc-issuer-url (it advertises the OAuth authorization server)")
 		}
+		if len(h.OAuthScopes) > 0 {
+			return errors.New("--oauth-scopes requires --oidc-issuer-url and --public-url")
+		}
 		return nil
 	}
 	if h.AuthToken != "" {
@@ -269,6 +282,8 @@ func (h *HTTPConfig) validateOIDC() error {
 		if err := checkURL("--public-url", h.PublicURL); err != nil {
 			return err
 		}
+	} else if len(h.OAuthScopes) > 0 {
+		return errors.New("--oauth-scopes requires --public-url (scopes are advertised in its OAuth metadata)")
 	}
 	return nil
 }

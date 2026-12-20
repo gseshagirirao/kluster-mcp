@@ -57,7 +57,7 @@ func newAuthenticator(ctx context.Context, cfg config.HTTPConfig, logger *slog.L
 		}
 		a := &authenticator{mode: "oidc", verifier: v}
 		if cfg.PublicURL != "" {
-			if err := a.setResourceMetadata(cfg.PublicURL, cfg.OIDC.IssuerURL); err != nil {
+			if err := a.setResourceMetadata(cfg.PublicURL, cfg.OIDC.IssuerURL, cfg.OAuthScopes); err != nil {
 				return nil, err
 			}
 		}
@@ -72,8 +72,9 @@ func newAuthenticator(ctx context.Context, cfg config.HTTPConfig, logger *slog.L
 // setResourceMetadata configures OAuth 2.0 Protected Resource Metadata for the
 // MCP endpoint at publicURL. Per RFC 9728 it is served at
 // /.well-known/oauth-protected-resource followed by the resource's path, and
-// also at the bare well-known path for clients that don't append it.
-func (a *authenticator) setResourceMetadata(publicURL, issuer string) error {
+// also at the bare well-known path for clients that don't append it. scopes,
+// if any, tell clients which scopes to request from the authorization server.
+func (a *authenticator) setResourceMetadata(publicURL, issuer string, scopes []string) error {
 	u, err := url.Parse(publicURL)
 	if err != nil {
 		return fmt.Errorf("--public-url: %w", err)
@@ -89,6 +90,7 @@ func (a *authenticator) setResourceMetadata(publicURL, issuer string) error {
 		Resource:               publicURL,
 		AuthorizationServers:   []string{issuer},
 		BearerMethodsSupported: []string{"header"},
+		ScopesSupported:        scopes,
 		ResourceName:           "kluster-mcp (Kubernetes troubleshooting)",
 	}
 	return nil

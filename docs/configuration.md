@@ -39,6 +39,7 @@ See [Authentication](authentication.md). Choose **one** of the shared token or O
 | `--oidc-username-claim` | `email` | Claim used as the user name. With `email`, tokens with `email_verified: false` are rejected. |
 | `--oidc-groups-claim` | `groups` | Claim holding the user's groups (array or single string). Missing means no groups. |
 | `--public-url` | | Requires OIDC. External URL of the MCP endpoint, e.g. `https://k8s-mcp.example.com/mcp`. Enables OAuth protected resource metadata so MCP clients can discover your identity provider. |
+| `--oauth-scopes` | | Requires `--public-url`. Scopes MCP clients should request at login, comma- or space-separated; repeatable. Advertised as `scopes_supported`, not enforced. Needed for Entra ID, e.g. `api://<client-id>/mcp.access,offline_access`. |
 
 ## Authorization policy
 
