@@ -173,8 +173,9 @@ current-context: c
 		Kubeconfig: kubeconfig,
 		Transport:  config.TransportHTTP,
 		HTTP: config.HTTPConfig{
-			Path:      "/mcp",
-			PublicURL: "https://mcp.example.com/mcp",
+			Path:        "/mcp",
+			PublicURL:   "https://mcp.example.com/mcp",
+			OAuthScopes: []string{"api://kluster-mcp/mcp.access", "offline_access"},
 			OIDC: config.OIDCConfig{
 				IssuerURL: idp.URL, Audience: "kluster-mcp",
 				UsernameClaim: "email", GroupsClaim: "groups",
@@ -305,11 +306,13 @@ current-context: c
 		var md struct {
 			Resource             string   `json:"resource"`
 			AuthorizationServers []string `json:"authorization_servers"`
+			ScopesSupported      []string `json:"scopes_supported"`
 		}
 		if err := json.NewDecoder(resp.Body).Decode(&md); err != nil {
 			t.Fatal(err)
 		}
-		if md.Resource != "https://mcp.example.com/mcp" || !slices.Equal(md.AuthorizationServers, []string{idp.URL}) {
+		if md.Resource != "https://mcp.example.com/mcp" || !slices.Equal(md.AuthorizationServers, []string{idp.URL}) ||
+			!slices.Equal(md.ScopesSupported, []string{"api://kluster-mcp/mcp.access", "offline_access"}) {
 			t.Fatalf("metadata = %+v", md)
 		}
 	})
